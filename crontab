@@ -1,0 +1,8 @@
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+
+# Daily update Mon-Fri at 23:30 UTC (after US market close)
+30 23 * * 1-5 cd /app && python -m src.main --mode daily >> /proc/1/fd/1 2>&1
+
+# Weekly: ticker refresh + weekly bar recompute, Saturday at 01:00 UTC
+0 1 * * 6 cd /app && python -m src.main --mode weekly >> /proc/1/fd/1 2>&1

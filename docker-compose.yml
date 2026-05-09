@@ -1,0 +1,7 @@
+services:
+  stock-collector:
+    build: .
+    env_file: .env
+    restart: unless-stopped
+    # Override CMD to run a one-shot command instead of cron:
+    #   docker compose run --rm stock-collector python -m src.main --mode daily

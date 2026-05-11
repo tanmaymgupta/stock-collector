@@ -1,0 +1,36 @@
+services:
+  - type: cron
+    name: stock-collector-daily
+    env: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    schedule: "30 23 * * 1-5"   # Mon-Fri 23:30 UTC — after US market close
+    startCommand: python -m src.main --mode daily
+    plan: starter
+    envVars:
+      - key: MOTHERDUCK_TOKEN
+        sync: false              # secret — set manually in the Render dashboard
+      - key: MOTHERDUCK_DB
+        value: md:stock_market
+      - key: HISTORY_YEARS
+        value: "5"
+      - key: LOG_LEVEL
+        value: INFO
+
+  - type: cron
+    name: stock-collector-weekly
+    env: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    schedule: "0 1 * * 6"       # Saturday 01:00 UTC — ticker refresh + weekly bars
+    startCommand: python -m src.main --mode weekly
+    plan: starter
+    envVars:
+      - key: MOTHERDUCK_TOKEN
+        sync: false
+      - key: MOTHERDUCK_DB
+        value: md:stock_market
+      - key: HISTORY_YEARS
+        value: "5"
+      - key: LOG_LEVEL
+        value: INFO

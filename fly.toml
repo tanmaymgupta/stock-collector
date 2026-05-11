@@ -1,0 +1,21 @@
+app = "stock-collector"   # must be globally unique — change if taken
+primary_region = "iad"    # Ashburn, VA — close to US market data sources
+
+[build]
+
+[env]
+  MOTHERDUCK_DB   = "md:stock_market"
+  HISTORY_YEARS   = "5"
+  LOG_LEVEL       = "INFO"
+
+# MOTHERDUCK_TOKEN is a secret — set it with:
+#   fly secrets set MOTHERDUCK_TOKEN=<your_token>
+# Never put it here.
+
+[deploy]
+  strategy = "immediate"   # background worker — no traffic draining needed
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus     = 1
+  memory   = "256mb"       # within Fly's free allowance (3 × 256MB machines)

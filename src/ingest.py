@@ -20,10 +20,14 @@ def run_daily(conn: duckdb.DuckDBPyConnection) -> dict[str, int]:
 
     On first run (empty daily_prices), fetches HISTORY_YEARS of data.
     On subsequent runs, fetches only the missing days since MAX(date).
+    New S&P 500 entrants get a full history backfill; existing tickers
+    receive only the incremental delta, keeping normal runs fast.
 
     Returns:
         {"rows_daily": int, "rows_weekly": int}
     """
+    from dateutil.relativedelta import relativedelta
+
     from src.config import HISTORY_YEARS
 
     tickers = _load_tickers(conn)
@@ -32,36 +36,48 @@ def run_daily(conn: duckdb.DuckDBPyConnection) -> dict[str, int]:
         return {"rows_daily": 0, "rows_weekly": 0}
 
     today = date.today()
-    history_start = today - timedelta(days=365 * HISTORY_YEARS)
-
-    # Determine the fetch window per ticker
-    max_dates = _get_max_dates(conn, tickers)
-
-    # Use a single shared start date: the oldest missing date across all tickers.
-    # If any ticker is absent from daily_prices (e.g. a new S&P 500 entrant),
-    # fall back to history_start so it receives a full backfill.
-    has_new_tickers = any(t not in max_dates for t in tickers)
-    if has_new_tickers:
-        fetch_start = history_start
-        log.info("new tickers detected — falling back to full history start %s", history_start)
-    else:
-        fetch_start = min(
-            (max_date + timedelta(days=1) for max_date in max_dates.values()),
-            default=history_start,
-        )
-
-    if fetch_start > today:
-        log.info("daily_prices is up to date — nothing to fetch")
-        return {"rows_daily": 0, "rows_weekly": 0}
-
     # yfinance end date is exclusive, so pass tomorrow to include today's bars
     tomorrow = today + timedelta(days=1)
-    log.info("fetching daily bars from %s to %s for %d tickers", fetch_start, today, len(tickers))
-    daily_df = download_daily(tickers, fetch_start.isoformat(), tomorrow.isoformat())
+    history_start = today - relativedelta(years=HISTORY_YEARS)
 
-    if daily_df.empty:
+    max_dates = _get_max_dates(conn, tickers)
+    new_tickers = [t for t in tickers if t not in max_dates]
+    existing_tickers = [t for t in tickers if t in max_dates]
+
+    frames: list[pd.DataFrame] = []
+
+    if new_tickers:
+        log.info(
+            "new tickers detected (%d) — fetching full history from %s",
+            len(new_tickers),
+            history_start,
+        )
+        new_df = download_daily(new_tickers, history_start.isoformat(), tomorrow.isoformat())
+        if not new_df.empty:
+            frames.append(new_df)
+
+    if existing_tickers:
+        existing_start = min(max_dates[t] + timedelta(days=1) for t in existing_tickers)
+        if existing_start <= today:
+            log.info(
+                "fetching incremental bars from %s to %s for %d existing tickers",
+                existing_start,
+                today,
+                len(existing_tickers),
+            )
+            existing_df = download_daily(
+                existing_tickers, existing_start.isoformat(), tomorrow.isoformat()
+            )
+            if not existing_df.empty:
+                frames.append(existing_df)
+        else:
+            log.info("existing tickers up to date through %s — nothing to fetch", today)
+
+    if not frames:
         log.info("no new daily data returned")
         return {"rows_daily": 0, "rows_weekly": 0}
+
+    daily_df = pd.concat(frames, ignore_index=True) if len(frames) > 1 else frames[0]
 
     rows_daily = _upsert_daily(conn, daily_df)
     weekly_df = resample_to_weekly(daily_df)

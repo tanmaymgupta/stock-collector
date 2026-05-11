@@ -109,9 +109,6 @@ def test_run_weekly_refreshes_tickers(mem_conn: duckdb.DuckDBPyConnection) -> No
     with (
         patch("src.ingest.fetch_sp500_tickers", return_value=new_tickers_df),
         patch("src.ingest.upsert_tickers", return_value=3) as mock_upsert,
-        patch("src.ingest.download_daily", return_value=pd.DataFrame(
-            columns=["ticker", "date", "open", "high", "low", "close", "adj_close", "volume"]
-        )),
     ):
         run_weekly(mem_conn)
         mock_upsert.assert_called_once()

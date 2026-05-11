@@ -51,7 +51,7 @@ _conn: duckdb.DuckDBPyConnection | None = None
 def get_conn() -> duckdb.DuckDBPyConnection:
     """Return a singleton connection to MotherDuck.
 
-    The connection string and token are read from src.config at call time so
+    The connection string and token are read from src.config on first call so
     tests can override environment variables before importing this module.
     """
     global _conn  # noqa: PLW0603

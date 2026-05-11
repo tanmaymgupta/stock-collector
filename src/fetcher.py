@@ -57,16 +57,17 @@ def download_daily(tickers: list[str], start: str, end: str) -> pd.DataFrame:
     if isinstance(raw.columns, pd.MultiIndex):
         raw = _pivot_multi(raw, tickers)
     else:
-        raw = _pivot_single(raw, tickers[0] if len(tickers) == 1 else "")
+        if len(tickers) != 1:
+            log.warning("unexpected flat columns for multi-ticker download — skipping")
+            return _empty_df()
+        raw = _pivot_single(raw, tickers[0])
 
-    # Drop rows where all price columns are NaN (bad ticker residuals)
     price_cols = ["open", "high", "low", "close", "adj_close"]
-    raw = raw.dropna(subset=price_cols, how="all")
 
     # Ensure date column contains date objects (not Timestamps)
     raw["date"] = pd.to_datetime(raw["date"]).dt.date
 
-    # Drop any remaining NaN rows in price columns
+    # Drop rows with any NaN in price columns
     raw = raw.dropna(subset=price_cols)
 
     log.info(

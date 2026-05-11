@@ -1,21 +1,31 @@
-app = "stock-collector"   # must be globally unique — change if taken
-primary_region = "iad"    # Ashburn, VA — close to US market data sources
+# fly.toml app configuration file generated for stock-collector on 2026-05-11T13:35:36Z
+#
+# See https://fly.io/docs/reference/configuration/ for information about how to use this file.
+#
+
+app = 'stock-collector'
+primary_region = 'ams'
 
 [build]
 
-[env]
-  MOTHERDUCK_DB   = "md:stock_market"
-  HISTORY_YEARS   = "5"
-  LOG_LEVEL       = "INFO"
-
-# MOTHERDUCK_TOKEN is a secret — set it with:
-#   fly secrets set MOTHERDUCK_TOKEN=<your_token>
-# Never put it here.
-
 [deploy]
-  strategy = "immediate"   # background worker — no traffic draining needed
+  strategy = 'immediate'
+
+[env]
+  HISTORY_YEARS = '5'
+  LOG_LEVEL = 'INFO'
+  MOTHERDUCK_DB = 'md:stock_market'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
 
 [[vm]]
-  cpu_kind = "shared"
-  cpus     = 1
-  memory   = "256mb"       # within Fly's free allowance (3 × 256MB machines)
+  memory = '256mb'
+  cpu_kind = 'shared'
+  cpus = 1
+  memory_mb = 256

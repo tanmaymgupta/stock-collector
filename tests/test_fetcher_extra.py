@@ -151,3 +151,23 @@ def test_empty_df_has_correct_columns() -> None:
     expected = {"ticker", "date", "open", "high", "low", "close", "adj_close", "volume"}
     assert expected == set(df.columns)
     assert len(df) == 0
+
+
+# ---------------------------------------------------------------------------
+# download_daily — multi-ticker flat-column guard (fetcher.py lines 60-63)
+# ---------------------------------------------------------------------------
+
+
+def test_download_daily_multi_ticker_flat_columns_returns_empty() -> None:
+    """When yfinance unexpectedly returns flat (non-MultiIndex) columns for a
+    multi-ticker request, download_daily returns an empty DataFrame instead of
+    rows with ticker='' that would corrupt the database."""
+    flat_df = _make_flat_yf_df("2024-01-02", "2024-01-05")  # no MultiIndex
+
+    with patch("yfinance.download", return_value=flat_df):
+        result = download_daily(["AAPL", "MSFT"], "2024-01-02", "2024-01-05")
+
+    assert isinstance(result, pd.DataFrame)
+    assert len(result) == 0
+    # The old code set ticker="" on every row — ensure that never reaches the DB
+    assert "" not in result.get("ticker", pd.Series(dtype=str)).values

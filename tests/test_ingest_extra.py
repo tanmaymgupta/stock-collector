@@ -200,3 +200,45 @@ def test_upsert_weekly_empty_df_returns_zero(seeded_conn: duckdb.DuckDBPyConnect
     result = _upsert_weekly(seeded_conn, empty_weekly)
     assert result == 0
     assert seeded_conn.execute("SELECT COUNT(*) FROM weekly_prices").fetchone()[0] == 0
+
+
+# ---------------------------------------------------------------------------
+# run_daily — split download: new tickers vs existing tickers (ingest.py)
+# ---------------------------------------------------------------------------
+
+
+def test_run_daily_new_and_existing_tickers_downloaded_separately(
+    seeded_conn: duckdb.DuckDBPyConnection,
+) -> None:
+    """New S&P 500 entrants and existing tickers are fetched in separate
+    download_daily calls so a quarterly rebalance doesn't re-fetch 5 years
+    of history for all 500 tickers."""
+    # Seed AAPL with old data so it is "existing"; MSFT has no data so it is "new"
+    old_date = date(2023, 1, 10)
+    seeded_conn.execute(f"""
+        INSERT INTO daily_prices (ticker, date, open, high, low, close, adj_close, volume)
+        VALUES ('AAPL', '{old_date.isoformat()}', 100.0, 101.0, 99.0, 100.5, 100.5, 1000000)
+    """)
+
+    download_calls: list[tuple[list[str], str]] = []
+
+    def capture(tickers: list[str], start: str, end: str) -> pd.DataFrame:
+        download_calls.append((list(tickers), start))
+        return _empty_daily_df()
+
+    with patch("src.ingest.download_daily", side_effect=capture):
+        run_daily(seeded_conn)
+
+    # Two separate calls — one for each group
+    assert len(download_calls) == 2
+
+    new_call = next(c for c in download_calls if "MSFT" in c[0])
+    existing_call = next(c for c in download_calls if "AAPL" in c[0])
+
+    # Tickers must not bleed across calls
+    assert "AAPL" not in new_call[0]
+    assert "MSFT" not in existing_call[0]
+
+    # Existing ticker starts from the day after its last known date, not from history_start
+    expected_start = (old_date + timedelta(days=1)).isoformat()
+    assert existing_call[1] == expected_start
